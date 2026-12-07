@@ -1,0 +1,123 @@
+
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tes Video CERITA AI</title>
+<style>
+body{margin:0;padding:20px;background:#10131c;color:white;font-family:Arial,sans-serif}
+main{max-width:650px;margin:auto}
+h1{font-size:25px}
+p{color:#b9c0d0;line-height:1.5}
+button{width:100%;padding:15px;border:0;border-radius:10px;background:#7657ff;color:white;font-size:16px;font-weight:bold;cursor:pointer}
+button:disabled{opacity:.5}
+#status{margin:20px 0;padding:15px;background:#202638;border-radius:10px;white-space:pre-wrap;line-height:1.5}
+video{width:100%;border-radius:12px;background:#000;margin-top:15px}
+</style>
+</head>
+<body>
+<main>
+<h1>🎬 Tes Mesin Video CERITA AI</h1>
+<p>Tes pembuatan satu video animasi AI berdurasi 5 detik.</p>
+
+<button id="start">BUAT VIDEO TES</button>
+<div id="status">Siap. Tekan tombol untuk memulai.</div>
+<video id="result" controls playsinline hidden></video>
+</main>
+
+<script>
+const button = document.getElementById('start');
+const statusBox = document.getElementById('status');
+const video = document.getElementById('result');
+
+const prompt = [
+  "Cinematic 2D anime-inspired animation, not flat vector art.",
+  "A young Indonesian man wearing a blue jacket runs through a narrow Jakarta alley at night during heavy rain.",
+  "His facial expression shows fear and urgency.",
+  "Dynamic tracking camera follows his movement.",
+  "Detailed hand-drawn character design, expressive animation, painterly detailed backgrounds, dramatic cinematic lighting.",
+  "Natural body movement, fluid animation, changing perspective.",
+  "Vertical 9:16 composition, no subtitles, no text, no logos."
+].join(" ");
+
+const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+
+button.addEventListener('click', async () => {
+  button.disabled = true;
+  video.hidden = true;
+  video.removeAttribute('src');
+
+  try {
+    statusBox.textContent = "Mengirim perintah ke Agnes AI...";
+
+    const response = await fetch('/api/video', {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({prompt, seconds: 5})
+    });
+
+    const job = await response.json();
+
+    if (!response.ok) {
+      throw new Error(job.error || 'Agnes gagal menerima permintaan.');
+    }
+
+    if (!job.video_id) {
+      throw new Error('ID video tidak ditemukan: ' + JSON.stringify(job));
+    }
+
+    statusBox.textContent =
+      "Permintaan diterima!\nID: " + job.video_id +
+      "\nStatus: " + (job.status || "queued") +
+      "\n\nMenunggu video selesai dibuat...";
+
+    let completed = false;
+
+    for (let i = 1; i <= 24; i++) {
+      await wait(10000);
+
+      const check = await fetch(
+        '/api/video?video_id=' + encodeURIComponent(job.video_id)
+      );
+
+      const data = await check.json();
+
+      if (!check.ok) {
+        throw new Error(data.error || 'Gagal memeriksa status video.');
+      }
+
+      statusBox.textContent =
+        "Sedang membuat video AI...\n" +
+        "Status: " + (data.status || "diproses") +
+        "\nPemeriksaan: " + i + "/24" +
+        (data.progress != null ? "\nProgres: " + data.progress : "");
+
+      if (data.status === 'completed' && data.video_url) {
+        video.src = data.video_url;
+        video.hidden = false;
+        statusBox.textContent = "Video berhasil dibuat! Silakan putar hasilnya di bawah.";
+        completed = true;
+        break;
+      }
+
+      if (data.status === 'failed') {
+        throw new Error(data.error || 'Pembuatan video gagal.');
+      }
+    }
+
+    if (!completed) {
+      statusBox.textContent =
+        "Video belum selesai setelah 4 menit.\n" +
+        "Proses mungkin masih berjalan. Coba tes kembali nanti.";
+    }
+
+  } catch (error) {
+    statusBox.textContent = "Terjadi kesalahan:\n" + error.message;
+  } finally {
+    button.disabled = false;
+  }
+});
+</script>
+</body>
+</html>
