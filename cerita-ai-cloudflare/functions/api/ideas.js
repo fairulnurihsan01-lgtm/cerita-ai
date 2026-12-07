@@ -1,0 +1,12 @@
+const MODEL = 'claude-haiku-5-5';
+export async function onRequestPost({ request, env }) {
+  if (!env.ANTHROPIC_API_KEY) return json({ error: 'API Claude belum dipasang. Tambahkan ANTHROPIC_API_KEY di Cloudflare Pages → Settings → Variables and Secrets.' }, 503);
+  let body; try { body = await request.json(); } catch { return json({ error: 'Data permintaan tidak valid.' }, 400); }
+  const topic = clean(body.topic, 180); if (!topic) return json({ error: 'Tema cerita wajib diisi.' }, 400);
+  const prompt = `Kamu adalah produser cerita video pendek kartun 2D untuk penonton Indonesia. Berikan TEPAT 4 ide cerita berbeda berdasarkan tema: "${topic}". Genre: ${clean(body.genre,60)}. Target: ${clean(body.audience,40)}. Arahan: ${clean(body.notes,500)}. Cerita harus punya hook kuat, mudah divisualisasikan dalam animasi kartun sederhana, tidak butuh audio, dan cocok untuk video vertikal. Kembalikan JSON valid saja dengan bentuk {"ideas":[{"title":"judul","genre":"genre singkat","logline":"ringkasan menarik 1-2 kalimat"}]}. Jangan gunakan markdown.`;
+  try { const data = await claude(env.ANTHROPIC_API_KEY, prompt, 900); const parsed = parseJson(data); if (!Array.isArray(parsed.ideas)) throw new Error('Format ide tidak valid'); return json({ ideas: parsed.ideas.slice(0,4).map(x=>({title:clean(x.title,100),genre:clean(x.genre,40),logline:clean(x.logline,260)})) }); }
+  catch(e) { return json({ error: safeError(e) }, 502); }
+}
+async function claude(key,prompt,max_tokens){const r=await fetch('https://api.anthropic.com/v1/messages',{method:'POST',headers:{'content-type':'application/json','x-api-key':key,'anthropic-version':'2023-06-01'},body:JSON.stringify({model:MODEL,max_tokens,messages:[{role:'user',content:prompt}]})});const d=await r.json();if(!r.ok)throw new Error(d?.error?.message||`Claude API error (${r.status})`);return(d.content||[]).filter(x=>x.type==='text').map(x=>x.text).join('\n')}
+function parseJson(t){const s=t.replace(/^```(?:json)?\s*/i,'').replace(/\s*```$/,'').trim();const a=s.indexOf('{'),b=s.lastIndexOf('}');if(a<0||b<a)throw new Error('Claude tidak mengembalikan JSON. Coba lagi.');return JSON.parse(s.slice(a,b+1))}
+function clean(v,n){return String(v??'').replace(/[<>]/g,'').slice(0,n)}function safeError(e){return e.message||'Gagal menghubungi Claude. Coba lagi.'}function json(data,status=200){return new Response(JSON.stringify(data),{status,headers:{'content-type':'application/json;charset=UTF-8','cache-control':'no-store'}})}
